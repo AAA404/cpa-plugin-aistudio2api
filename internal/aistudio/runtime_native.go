@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Mag1cFall/AIStudio2API/internal/camoufoxnative"
@@ -29,9 +30,13 @@ type NativeWorker struct {
 	operationMu sync.Mutex
 	stateMu     sync.RWMutex
 	state       WorkerState
-	// tabsMu 保护 tabs 与各页面的 holder、used、retired；tabs 是账户的各页面，第一个是主页面，其余是账户并发时按需打开的页面与重新载入前仍有请求在用、等其租约归还后关闭的页面
+	// tabsMu 保护 tabs、onPage 与各页面的 holder、used、retired；tabs 是账户的各页面，第一个是主页面，其余是账户并发时按需打开的页面与重新载入前仍有请求在用、等其租约归还后关闭的页面
 	tabsMu sync.Mutex
 	tabs   []*pageTab
+	// onPage 保存等待页面就绪的租约回调，租约取得页面时执行并移除，租约归还时清理
+	onPage map[*AccountLease][]func(context.Context, workerRuntime)
+	// readyPages 是 SpiderMonkey 后端当前未退役的可用页面数（0 表示仅主页面，-1 表示已关闭），供选号路径无锁读取
+	readyPages atomic.Int32
 	// openingMu 串行化按需新开页面，关闭页面时先等进行中的新开结束；spare 表示后台正在打开一个页面，openErr 是最近一次后台新开失败的原因，tabsChanged 在有页面空出、新开结束或 Worker 关闭时关闭并换新，都由 tabsMu 保护
 	openingMu   sync.Mutex
 	spare       bool
@@ -316,11 +321,7 @@ func (worker *NativeWorker) SendPageRPC(ctx context.Context, signer *Signer, rpc
 	if err != nil {
 		return nil, err
 	}
-	tab, err := worker.usePage(ctx)
-	if err != nil {
-		return nil, err
-	}
-	runtime := worker.tabPage(tab)
+	runtime := worker.pageForRPC(ctx)
 	headers, err := runtime.ProtocolHeaders(ctx)
 	if err != nil {
 		return nil, err
@@ -398,6 +399,7 @@ func (worker *NativeWorker) Close() error {
 	defer worker.operationMu.Unlock()
 	pageWorkers.CompareAndDelete(worker.accountID, worker)
 	worker.setPhase(WorkerClosing)
+	worker.readyPages.Store(-1)
 	err := errors.Join(worker.closeExtraPages(), worker.current().Close())
 	if err == nil {
 		worker.setPhase(WorkerClosed)

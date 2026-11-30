@@ -354,6 +354,8 @@ type requestSettings struct {
 	replyTool          bool
 	userMessageRewrite string
 	thinkingGuard      bool
+	// sillyTavernKeys 是 For SillyTavern 各项生效的 API key，为空时对全部请求生效
+	sillyTavernKeys []string
 }
 
 // requestSettingsOf 返回 cfg 中只决定新请求行为的设置
@@ -367,7 +369,13 @@ func requestSettingsOf(cfg config.Config) *requestSettings {
 		replyTool:          cfg.ReplyTool,
 		userMessageRewrite: cfg.UserMessageRewrite,
 		thinkingGuard:      cfg.ThinkingGuard,
+		sillyTavernKeys:    config.ScopedAPIKeys(cfg.SillyTavernAPIKeys, cfg.ProxyAPIKey),
 	}
+}
+
+// sillyTavern 判断请求所用的 API key 是否在 For SillyTavern 各项的生效范围内
+func (settings *requestSettings) sillyTavern(ctx context.Context) bool {
+	return len(settings.sillyTavernKeys) == 0 || slices.Contains(settings.sillyTavernKeys, aistudio.APIKeyFromContext(ctx))
 }
 
 // responseModes 返回已保存的非流式保活与假流式设置
@@ -421,7 +429,7 @@ func (manager *runtimeManager) Generate(ctx context.Context, request aistudio.Ge
 	if accountID := PinnedAccountIDFromContext(ctx); accountID != "" && request.AccountID == "" {
 		request.AccountID = accountID
 	}
-	if settings := manager.settings.Load(); settings != nil {
+	if settings := manager.settings.Load(); settings != nil && settings.sillyTavern(ctx) {
 		request.ReplyTool = request.ReplyTool || settings.replyTool
 		if request.UserMessageRewrite == "" {
 			request.UserMessageRewrite = settings.userMessageRewrite

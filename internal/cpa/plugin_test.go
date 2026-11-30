@@ -1544,3 +1544,129 @@ func TestPluginConfigSillyTavernAndFirstEventTimeout(t *testing.T) {
 		}
 	}
 }
+
+func TestHideModelsGenerateContentAccountsAndVoicesEndpoint(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("HOME", tmpDir)
+	t.Setenv("USERPROFILE", tmpDir)
+
+	accDir := filepath.Join(tmpDir, "accounts", "migrated@example.com")
+	if err := os.MkdirAll(accDir, 0o700); err != nil {
+		t.Fatalf("mkdir account dir: %v", err)
+	}
+	_ = os.WriteFile(filepath.Join(accDir, "account.json"), []byte(`{"label":"migrated@example.com","enabled":true,"locale":"en-US","timezone":"UTC"}`), 0o600)
+	_ = os.WriteFile(filepath.Join(accDir, "storage-state.json"), []byte(`{"cookies":[{"name":"SAPISID","value":"123","domain":".google.com","path":"/","expires":-1},{"name":"__Secure-1PAPISID","value":"456","domain":".google.com","path":"/","expires":-1},{"name":"__Secure-3PAPISID","value":"789","domain":".google.com","path":"/","expires":-1}]}`), 0o600)
+
+	raw := []byte("data_dir: \"" + filepath.ToSlash(tmpDir) + "\"\nwaa_backend: spidermonkey\nauto_start: false\nsync_auth_files: false\nhide_models: \"gemini-3.8-flash\"\ngenerate_content_accounts: \"migrated@example.com\"\n")
+	p := cpa.NewPlugin(nil)
+	t.Cleanup(func() { _, _ = p.HandleMethod(pluginabi.MethodPluginShutdown, nil) })
+
+	regReq, _ := json.Marshal(map[string]any{"config_yaml": raw, "schema_version": pluginabi.SchemaVersion})
+	regRes, err := p.HandleMethod(pluginabi.MethodPluginRegister, regReq)
+	if err != nil {
+		t.Fatalf("plugin.register failed: %v", err)
+	}
+	rawReg, _ := json.Marshal(regRes)
+	var parsedReg struct {
+		Metadata pluginapi.Metadata `json:"metadata"`
+	}
+	if err := json.Unmarshal(rawReg, &parsedReg); err != nil {
+		t.Fatalf("decode registration: %v", err)
+	}
+	fields := make(map[string]bool, len(parsedReg.Metadata.ConfigFields))
+	for _, f := range parsedReg.Metadata.ConfigFields {
+		fields[f.Name] = true
+	}
+	for _, required := range []string{"hide_models", "generate_content_accounts"} {
+		if !fields[required] {
+			t.Fatalf("expected ConfigField %q in plugin registration", required)
+		}
+	}
+
+	rt, err := p.Runtime()
+	if err != nil {
+		t.Fatalf("Runtime() failed: %v", err)
+	}
+	if err := rt.Pool().SetCatalog("migrated@example.com", aistudio.BenefitTierPro, []aistudio.Model{
+		{ID: "gemini-3.8-flash", Name: "Gemini 3.8 Flash", Methods: []string{"generateContent"}, Capabilities: map[string]bool{"chat_model": true}},
+		{ID: "gemini-4-argon", Name: "Gemini 4 Argon", Methods: []string{"generateContent"}, Capabilities: map[string]bool{"chat_model": true, "interaction_model": true, "interaction_task": true}},
+	}); err != nil {
+		t.Fatalf("SetCatalog failed: %v", err)
+	}
+
+	// 1. Hidden model is omitted from model.static and rejected by model.route.
+	staticRes, err := p.HandleMethod(pluginabi.MethodModelStatic, nil)
+	if err != nil {
+		t.Fatalf("model.static failed: %v", err)
+	}
+	for _, m := range staticRes.(pluginapi.ModelResponse).Models {
+		if m.ID == "gemini-3.8-flash" {
+			t.Fatalf("expected hidden model gemini-3.8-flash to be omitted from catalog")
+		}
+	}
+	routeReq, _ := json.Marshal(pluginapi.ModelRouteRequest{RequestedModel: "gemini-3.8-flash"})
+	routeRes, err := p.HandleMethod(pluginabi.MethodModelRoute, routeReq)
+	if err != nil {
+		t.Fatalf("model.route failed: %v", err)
+	}
+	if routeRes.(pluginapi.ModelRouteResponse).Handled {
+		t.Fatalf("expected hidden model gemini-3.8-flash not to be routed")
+	}
+
+	// 2. Migrated model reported in pool status, and generate_content_accounts overrides route to GenerateContent.
+	statuses := rt.Pool().Status()
+	if len(statuses) != 1 || len(statuses[0].MigratedModels) != 1 || statuses[0].MigratedModels[0] != "gemini-4-argon" {
+		t.Fatalf("expected MigratedModels=[gemini-4-argon], got %+v", statuses)
+	}
+	lease, _, err := rt.Pool().TryAcquireFor(t.Context(), aistudio.AccountSelection{ModelID: "gemini-4-argon", Method: "generateContent", AccountID: "migrated@example.com"})
+	if err != nil {
+		t.Fatalf("TryAcquireFor failed: %v", err)
+	}
+	route := lease.InteractionRoute("gemini-4-argon")
+	_ = lease.Release()
+	if route.IsInteraction() {
+		t.Fatalf("expected generate_content_accounts to override migrated task model to GenerateContent, got %+v", route)
+	}
+
+	// 3. Live reload clearing generate_content_accounts restores Interactions task route.
+	reloadReq, _ := json.Marshal(map[string]any{
+		"config_yaml": []byte("data_dir: \"" + filepath.ToSlash(tmpDir) + "\"\nwaa_backend: spidermonkey\nauto_start: false\nsync_auth_files: false\n"),
+	})
+	if _, err := p.HandleMethod(pluginabi.MethodPluginReconfigure, reloadReq); err != nil {
+		t.Fatalf("plugin.reconfigure failed: %v", err)
+	}
+	lease, _, err = rt.Pool().TryAcquireFor(t.Context(), aistudio.AccountSelection{ModelID: "gemini-4-argon", Method: "generateContent", AccountID: "migrated@example.com"})
+	if err != nil {
+		t.Fatalf("TryAcquireFor after reload failed: %v", err)
+	}
+	route = lease.InteractionRoute("gemini-4-argon")
+	_ = lease.Release()
+	if !route.IsTask() || !route.IsModel() {
+		t.Fatalf("expected migrated task model to use Interactions task route after clearing override, got %+v", route)
+	}
+
+	// 4. Voice Design endpoints are mounted on PublicHandler.
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "http://aistudio2api.local/v1beta/voices", nil)
+	rt.PublicHandler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"voices"`) {
+		t.Fatalf("expected 200 JSON voices list from /v1beta/voices, got %d %s", rec.Code, rec.Body.String())
+	}
+	rec404 := httptest.NewRecorder()
+	req404 := httptest.NewRequest(http.MethodGet, "http://aistudio2api.local/v1beta/voices/voice_missing", nil)
+	rt.PublicHandler().ServeHTTP(rec404, req404)
+	if rec404.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for unknown voice, got %d %s", rec404.Code, rec404.Body.String())
+	}
+
+	// 5. DropUnsupportedAssistantMedia keeps thought signatures & supported MIME, drops unsupported MIME.
+	filtered := aistudio.DropUnsupportedAssistantMedia([]aistudio.Content{
+		{Role: aistudio.RoleAssistant, Parts: []aistudio.Part{
+			{InlineData: &aistudio.Blob{MIME: "application/octet-stream", Data: []byte("bad")}, ThoughtSignature: "sig-1"},
+			{InlineData: &aistudio.Blob{MIME: "audio/x-wav", Data: []byte("RIFF")}},
+		}},
+	})
+	if len(filtered) != 1 || len(filtered[0].Parts) != 2 || filtered[0].Parts[0].InlineData != nil || filtered[0].Parts[0].ThoughtSignature != "sig-1" || filtered[0].Parts[1].InlineData == nil {
+		t.Fatalf("unexpected filtered assistant media: %+v", filtered)
+	}
+}

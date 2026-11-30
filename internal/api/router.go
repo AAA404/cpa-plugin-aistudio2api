@@ -45,6 +45,8 @@ type Config struct {
 	AllowedWebhookHosts func() string
 	// States 持久保存 Responses、Interactions 与 Chat 音频回复的续接节点，为空时只保存在内存中
 	States StateStore
+	// VoicesDir 是 Voice Design 自定义声音的保存目录
+	VoicesDir string
 }
 
 // ResponseModes 是生成请求的响应方式设置
@@ -69,6 +71,10 @@ type server struct {
 	background sync.Map
 	// media 是媒体 URL 模式的生成媒体目录
 	media *mediaStore
+	// voices 是 Voice Design 自定义声音
+	voices *voiceStore
+	// voiceRankings 是各声音描述的预置音色排名
+	voiceRankings voiceRankings
 }
 
 var idSequence atomic.Uint64
@@ -78,7 +84,7 @@ func NewHandler(service aistudio.Service, config Config) http.Handler {
 	s := &server{
 		service: service, config: config, responseStates: newResponseStateStore(config.States), uploads: newGeminiUploads(), caches: newGeminiCaches(),
 		thoughtSignatures: newThoughtSignatureStore(), pairing: &pairingTokens{}, loginViews: &loginViews{}, accountTasks: &accountTasks{},
-		media: &mediaStore{dir: config.MediaDir, limit: config.MediaLimit},
+		media: &mediaStore{dir: config.MediaDir, limit: config.MediaLimit}, voices: &voiceStore{dir: config.VoicesDir},
 	}
 	if config.MediaDir != "" {
 		if err := s.media.trim(); err != nil {
@@ -137,6 +143,10 @@ func NewHandler(service aistudio.Service, config Config) http.Handler {
 	public.HandleFunc("POST /v1beta/models/{action}", s.handleGeminiAction)
 	public.HandleFunc("GET /v1beta/operations/{operation}", s.handleGeminiVideoOperation)
 	public.HandleFunc("POST /v1beta/decisions", s.handleDecision)
+	public.HandleFunc("GET /v1beta/voices", s.handleVoiceList)
+	public.HandleFunc("POST /v1beta/voices", s.handleVoiceCreate)
+	public.HandleFunc("GET /v1beta/voices/{voice}", s.handleVoiceGet)
+	public.HandleFunc("DELETE /v1beta/voices/{voice}", s.handleVoiceDelete)
 	public.HandleFunc("POST /upload/v1beta/files", s.handleGeminiFileUpload)
 	public.HandleFunc("GET /v1beta/files", s.handleGeminiFileList)
 	public.HandleFunc("GET /v1beta/files/{file}", s.handleGeminiFileGet)
@@ -159,7 +169,7 @@ func NewHandler(service aistudio.Service, config Config) http.Handler {
 
 	root := http.NewServeMux()
 	root.Handle("GET /health", corsMiddleware(http.HandlerFunc(s.handleHealth)))
-	publicHandler := bodyLimitMiddleware(browserOriginMiddleware(config.APIKey, authMiddleware(config.APIKey, apiKeyContextMiddleware(config.APIKey, accountContextMiddleware(requestEncodingMiddleware(requestBodyMiddleware(config.Ledger, waitLaunchMiddleware(config.WaitLaunch, s.catalogRead, public))))))))
+	publicHandler := bodyLimitMiddleware(browserOriginMiddleware(config.APIKey, authMiddleware(config.APIKey, accountContextMiddleware(requestEncodingMiddleware(requestBodyMiddleware(config.Ledger, waitLaunchMiddleware(config.WaitLaunch, s.catalogRead, public)))))))
 	loggedHandler := requestLoggingMiddleware(config.Admin, corsMiddleware(publicHandler))
 	root.Handle("/v1/", loggedHandler)
 	root.Handle("/v1beta/", loggedHandler)

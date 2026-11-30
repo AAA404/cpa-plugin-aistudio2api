@@ -62,15 +62,18 @@ func NewPluginRuntime(ctx context.Context, cfg config.Config) (*PluginRuntime, e
 		return nil, err
 	}
 	mediaDir := ""
+	voicesDir := ""
 	if cfg.AuthStates != "" {
 		firstDir := strings.TrimSpace(strings.Split(cfg.AuthStates, ",")[0])
 		if firstDir != "" {
 			mediaDir = filepath.Join(firstDir, ".media")
+			voicesDir = filepath.Join(firstDir, ".voices")
 		}
 	}
 	handler := api.NewHandler(mgr, api.Config{
 		Admin:               mgr,
 		MediaDir:            mediaDir,
+		VoicesDir:           voicesDir,
 		MediaLinks:          mgr.mediaLinks,
 		ResponseModes:       mgr.responseModes,
 		SearchSettings:      mgr.searchSettings,
@@ -123,8 +126,10 @@ func (service *trackedService) SetFirstEventHedge(firstEventHedge, firstEventHed
 	if service == nil {
 		return
 	}
-	service.hedgeAuto, service.hedgeAfter, _ = config.ParseFirstEventHedge(firstEventHedge)
-	service.hedgeModels = config.ModelList(firstEventHedgeModels)
+	policy := service.currentFirstEventPolicy()
+	policy.hedgeAuto, policy.hedgeAfter, _ = config.ParseFirstEventHedge(firstEventHedge)
+	policy.hedgeModels = config.ModelList(firstEventHedgeModels)
+	service.firstEventPolicy.Store(&policy)
 }
 
 // SetFirstEventTimeout updates first-event timeout on trackedService.
@@ -132,7 +137,9 @@ func (service *trackedService) SetFirstEventTimeout(firstEventTimeout string) {
 	if service == nil {
 		return
 	}
-	service.firstEventTimeout, _ = config.ParseFirstEventTimeout(firstEventTimeout)
+	policy := service.currentFirstEventPolicy()
+	policy.firstEventTimeout, _ = config.ParseFirstEventTimeout(firstEventTimeout)
+	service.firstEventPolicy.Store(&policy)
 }
 
 // HedgeSettings returns the active first-event hedge settings on the underlying trackedService.
@@ -229,18 +236,9 @@ func (rt *PluginRuntime) ApplyLiveConfig(cfg config.Config) {
 	)
 	if ts, ok := cur.service.(*trackedService); ok && ts != nil {
 		ts.ApplyHotConfig(cfg)
-		ts.SetFirstEventHedge(cfg.FirstEventHedge, cfg.FirstEventHedgeModels)
-		ts.SetFirstEventTimeout(cfg.FirstEventTimeout)
-		ts.buildNativeNonstream = cfg.BuildNativeNonstream
-		ts.discoverHiddenModels = cfg.DiscoverHiddenModels
+		ts.discoverHiddenModels.Store(cfg.DiscoverHiddenModels)
 		rt.Manager.settings.Store(requestSettingsOf(cfg))
 		if pooled, ok := ts.service.(*aistudio.PooledService); ok && pooled != nil {
-			pooled.BuildNativeNonstream = cfg.BuildNativeNonstream
-			pooled.YouTubeLinks = cfg.YouTubeLinks
-			pooled.DiscoverHiddenModels = cfg.DiscoverHiddenModels
-			pooled.StripThoughtSignatures = cfg.StripThoughtSignatures
-			pooled.ContinuationRewrite = cfg.ContinuationRewrite
-			pooled.ContinuationPrompt = cfg.ContinuationPrompt
 			maxRegenerations := cfg.MaxRegenerations
 			pooled.MaxRegenerations = &maxRegenerations
 		}
@@ -251,6 +249,7 @@ func (rt *PluginRuntime) ApplyLiveConfig(cfg config.Config) {
 			ts.pool.SetModelChannels(modelChannels(cfg.ModelChannels))
 			ts.pool.SetModelAccounts(modelAccounts(cfg.ModelAccounts))
 			ts.pool.SetAssistantEnabled(cfg.EnableAssistantModels)
+			ts.pool.SetGenerateContentAccounts(config.AccountList(cfg.GenerateContentAccounts))
 		}
 	}
 }

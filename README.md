@@ -65,12 +65,12 @@ flowchart LR
 
 ### 方式二：从 GitHub Releases 下载预编译包
 1. 前往 [Releases](https://github.com/jianli9158/cpa-plugin-aistudio2api/releases) 下载对应平台的压缩包：
-   - macOS Apple Silicon: `aistudio2api_1.2.15_darwin_arm64.zip`
-   - macOS Intel: `aistudio2api_1.2.15_darwin_amd64.zip`
-   - Linux x86_64 (glibc 2.28+): `aistudio2api_1.2.15_linux_amd64.zip`
-   - Linux ARM64 (glibc 2.28+): `aistudio2api_1.2.15_linux_arm64.zip`
-   - Windows x86_64: `aistudio2api_1.2.15_windows_amd64.zip`
-   - Windows ARM64: `aistudio2api_1.2.15_windows_arm64.zip`
+   - macOS Apple Silicon: `aistudio2api_1.2.16_darwin_arm64.zip`
+   - macOS Intel: `aistudio2api_1.2.16_darwin_amd64.zip`
+   - Linux x86_64 (glibc 2.28+): `aistudio2api_1.2.16_linux_amd64.zip`
+   - Linux ARM64 (glibc 2.28+): `aistudio2api_1.2.16_linux_arm64.zip`
+   - Windows x86_64: `aistudio2api_1.2.16_windows_amd64.zip`
+   - Windows ARM64: `aistudio2api_1.2.16_windows_arm64.zip`
 2. 解压出动态库文件（`aistudio2api.dylib` / `aistudio2api.so` / `aistudio2api.dll`），放入 CLIProxyAPI 的插件目录：
    ```text
    plugins/<goos>/<goarch>/aistudio2api.{dylib,so,dll}
@@ -150,6 +150,10 @@ plugins:
 | `reply_tool` | `bool` | `false` | For SillyTavern：经内部 `final` 工具交付正文，减轻长对话与角色扮演场景的流式截断 |
 | `user_message_rewrite` | `enum` | `"off"` | For SillyTavern：发送前将用户消息改写为繁体（`"traditional"`）或火星文（`"martian"`），并要求模型默认以简体中文回复 |
 | `thinking_guard` | `bool` | `false` | For SillyTavern：引导思考阶段保持简洁抽象不复述敏感词并将思考上限收敛到低档，减轻思考阶段触发过滤截断 |
+| `account_switch_interval` | `string` | `"off"` | 同一请求内换号前的最短等待间隔（`off` 立即换号，或填写正整数秒如 `"3"`） |
+| `max_quota_switches` | `string` | `"off"` | 同一请求因额度耗尽触发换号的最大次数上限（`off` 不限制，`0` 不换号，或正整数） |
+| `hide_models` | `string` | `""` | 不在公开 API 中提供的目录模型 ID（逗号分隔；被隐藏模型不出现在 `/v1/models`，请求返回 404） |
+| `generate_content_accounts` | `string` | `""` | 被 Google 迁移到任务接口（Interactions）的模型仍沿用旧 `GenerateContent` 发送方式的账户 ID（逗号分隔） |
 
 ---
 

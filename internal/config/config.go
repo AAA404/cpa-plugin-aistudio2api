@@ -51,6 +51,8 @@ var configKeys = [...]string{
 	"MODEL_MAPPING",
 	"MODEL_CHANNELS",
 	"MODEL_ACCOUNTS",
+	"HIDE_MODELS",
+	"GENERATE_CONTENT_ACCOUNTS",
 	"WAA_BACKEND",
 	"MEDIA_OUTPUT",
 	"MEDIA_BASE_URL",
@@ -63,6 +65,7 @@ var configKeys = [...]string{
 	"ADMIN_USERNAME",
 	"ADMIN_PASSWORD",
 	"BUILD_NATIVE_NONSTREAM",
+	"BUILD_CHAT_MODELS",
 	"NONSTREAM_KEEPALIVE",
 	"FAKE_STREAM",
 	"YOUTUBE_LINKS",
@@ -78,6 +81,7 @@ var configKeys = [...]string{
 	"REPLY_TOOL",
 	"USER_MESSAGE_REWRITE",
 	"THINKING_GUARD",
+	"SILLYTAVERN_API_KEYS",
 	"ENABLE_ASSISTANT_MODELS",
 }
 
@@ -196,6 +200,14 @@ type Config struct {
 	Invalid []InvalidValue
 	// Environment 是取自进程环境变量、覆盖 .env 的配置键
 	Environment []string
+	// BuildChatModels 让公开 API 提供并接受 Build 对话模型（-build）
+	BuildChatModels bool
+	// HideModels 是不在公开 API 中提供的目录模型 ID，逗号分隔
+	HideModels string
+	// GenerateContentAccounts 是被迁移到任务接口的模型改走 GenerateContent 的账户 ID，逗号分隔
+	GenerateContentAccounts string
+	// SillyTavernAPIKeys 是 For SillyTavern 各项生效的 API key，逗号分隔，其中没有一个在 PROXY_API_KEY 中时对全部 key 生效
+	SillyTavernAPIKeys string
 }
 
 // workerDefaultKeys 是默认值随 WAA 后端变化的键
@@ -217,6 +229,7 @@ func Default() Config {
 		LogFile:                true,
 		LogMaxTotalMB:          500,
 		BuildNativeNonstream:   true,
+		BuildChatModels:        true,
 		NonstreamKeepalive:     true,
 		SearchModelAliases:     true,
 		FirstEventHedge:        FirstEventHedgeOff,
@@ -318,6 +331,10 @@ var configSetters = map[string]func(*Config, string) error{
 		c.UpstreamChannels = parseUpstreamChannels(value)
 		return nil
 	},
+	"BUILD_CHAT_MODELS":         boolSetter("BUILD_CHAT_MODELS", func(c *Config) *bool { return &c.BuildChatModels }),
+	"HIDE_MODELS":               textSetter(func(c *Config) *string { return &c.HideModels }, strings.TrimSpace),
+	"GENERATE_CONTENT_ACCOUNTS": textSetter(func(c *Config) *string { return &c.GenerateContentAccounts }, strings.TrimSpace),
+	"SILLYTAVERN_API_KEYS":      textSetter(func(c *Config) *string { return &c.SillyTavernAPIKeys }, strings.TrimSpace),
 }
 
 func boolSetter(key string, field func(*Config) *bool) func(*Config, string) error {
@@ -733,6 +750,10 @@ func (c Config) envValues() map[string]string {
 		"WAA_BACKEND":              c.WAABackend,
 		"MEDIA_OUTPUT":             c.MediaOutput,
 		"MEDIA_BASE_URL":           c.MediaBaseURL,
+		"BUILD_CHAT_MODELS":         strconv.FormatBool(c.BuildChatModels),
+		"HIDE_MODELS":               c.HideModels,
+		"GENERATE_CONTENT_ACCOUNTS": c.GenerateContentAccounts,
+		"SILLYTAVERN_API_KEYS":      c.SillyTavernAPIKeys,
 	}
 }
 
@@ -954,6 +975,23 @@ func APIKeys(value string) []string {
 		}
 	}
 	return keys
+}
+
+// ScopedAPIKeys 返回 value 中逗号分隔、出现在 apiKeys 里的 key
+func ScopedAPIKeys(value string, apiKeys string) []string {
+	keys := APIKeys(apiKeys)
+	return slices.DeleteFunc(APIKeys(value), func(key string) bool { return !slices.Contains(keys, key) })
+}
+
+// AccountList 返回逗号分隔、去掉空白与重复的账户 ID
+func AccountList(value string) []string {
+	var ids []string
+	for id := range strings.SplitSeq(value, ",") {
+		if id = strings.TrimSpace(id); id != "" && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 // ParseModelMapping 解析逗号分隔的 别名:模型 ID，别名可含冒号，以最后一个冒号分隔

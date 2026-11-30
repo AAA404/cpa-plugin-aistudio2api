@@ -65,12 +65,12 @@ Open the CLIProxyAPI Management Center (or EasyCLIProxyAPI desktop app), navigat
 
 ### Option 2: Download Prebuilt Binary from GitHub Releases
 1. Download the archive for your platform from [Releases](https://github.com/jianli9158/cpa-plugin-aistudio2api/releases):
-   - macOS Apple Silicon: `aistudio2api_1.2.15_darwin_arm64.zip`
-   - macOS Intel: `aistudio2api_1.2.15_darwin_amd64.zip`
-   - Linux x86_64 (glibc 2.28+): `aistudio2api_1.2.15_linux_amd64.zip`
-   - Linux ARM64 (glibc 2.28+): `aistudio2api_1.2.15_linux_arm64.zip`
-   - Windows x86_64: `aistudio2api_1.2.15_windows_amd64.zip`
-   - Windows ARM64: `aistudio2api_1.2.15_windows_arm64.zip`
+   - macOS Apple Silicon: `aistudio2api_1.2.16_darwin_arm64.zip`
+   - macOS Intel: `aistudio2api_1.2.16_darwin_amd64.zip`
+   - Linux x86_64 (glibc 2.28+): `aistudio2api_1.2.16_linux_amd64.zip`
+   - Linux ARM64 (glibc 2.28+): `aistudio2api_1.2.16_linux_arm64.zip`
+   - Windows x86_64: `aistudio2api_1.2.16_windows_amd64.zip`
+   - Windows ARM64: `aistudio2api_1.2.16_windows_arm64.zip`
 2. Extract the dynamic library (`aistudio2api.dylib` / `aistudio2api.so` / `aistudio2api.dll`) into CLIProxyAPI's plugin directory:
    ```text
    plugins/<goos>/<goarch>/aistudio2api.{dylib,so,dll}
@@ -150,6 +150,10 @@ plugins:
 | `reply_tool` | `bool` | `false` | For SillyTavern: deliver replies via internal `final` tool call to mitigate streaming truncation in long/roleplay chats |
 | `user_message_rewrite` | `enum` | `"off"` | For SillyTavern: rewrite outgoing user Chinese text to Traditional (`"traditional"`) or Martian (`"martian"`) while instructing the model to reply in Simplified Chinese |
 | `thinking_guard` | `bool` | `false` | For SillyTavern: guide reasoning to stay brief/abstract without repeating sensitive terms and cap thinking effort at `low` |
+| `account_switch_interval` | `string` | `"off"` | Minimum interval before switching accounts within a request (`off` switches immediately, or positive integer seconds like `"3"`) |
+| `max_quota_switches` | `string` | `"off"` | Maximum quota-exhaustion account switches per request (`off` unlimited, `0` disables quota switching, or positive integer) |
+| `hide_models` | `string` | `""` | Comma-separated catalog model IDs hidden from `/v1/models` and rejected with 404 |
+| `generate_content_accounts` | `string` | `""` | Comma-separated account IDs that keep using `GenerateContent` for models migrated by Google to the Interactions task API |
 
 ---
 

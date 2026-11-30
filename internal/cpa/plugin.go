@@ -419,6 +419,18 @@ func (p *Plugin) registrationPayload() rpcRegistration {
 					Default:     "off",
 					Description: "同一请求因额度耗尽触发换号的最大次数上限（off 表示不限制，0 表示不换号，或填写正整数）",
 				},
+				{
+					Name:        "hide_models",
+					Type:        pluginapi.ConfigFieldTypeString,
+					Default:     "",
+					Description: "不在公开 API 中提供的目录模型 ID（英文逗号分隔；被隐藏的模型不出现在 /v1/models，请求时返回 404）",
+				},
+				{
+					Name:        "generate_content_accounts",
+					Type:        pluginapi.ConfigFieldTypeString,
+					Default:     "",
+					Description: "被 Google 迁移到任务接口（Interactions）的模型仍沿用旧 GenerateContent 发送方式的账户 ID（英文逗号分隔）",
+				},
 			},
 		},
 		Capabilities: rpcCapabilities{

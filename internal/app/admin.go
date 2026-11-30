@@ -1169,6 +1169,7 @@ func adminAccountDTO(status aistudio.AccountStatus) api.AdminAccount {
 		TransitionStep:       string(status.TransitionStep), TransitionIndex: status.TransitionIndex, TransitionTotal: status.TransitionTotal,
 		VerificationRequired: status.VerificationRequired,
 		DeviceBoundSession:   status.DeviceBoundSession && !hasPairingRenewal(status.Directory),
+		MigratedModels:       status.MigratedModels,
 	}
 	if status.Transition != "" {
 		account.TransitionSince = &status.TransitionSince
@@ -1265,6 +1266,8 @@ func (admin *runtimeAdmin) UpdateRuntimeConfig(_ context.Context, value api.Runt
 		WAABackend:             value.WAABackend,
 		MediaOutput:            strings.ToLower(strings.TrimSpace(value.MediaOutput)),
 		MediaBaseURL:           strings.TrimSpace(value.MediaBaseURL),
+		BuildChatModels:        value.BuildChatModels, HideModels: strings.TrimSpace(value.HideModels),
+		GenerateContentAccounts: strings.TrimSpace(value.GenerateContentAccounts), SillyTavernAPIKeys: strings.TrimSpace(value.SillyTavernAPIKeys),
 	}.KeepEnvironment(saved)
 	if err := cfg.Validate(); err != nil {
 		return api.RuntimeConfig{}, invalidConfigError(err)
@@ -1625,6 +1628,8 @@ func runtimeConfigDTO(cfg config.Config) api.RuntimeConfig {
 		WAABackend:             cfg.WAABackend,
 		MediaOutput:            cfg.MediaOutput,
 		MediaBaseURL:           cfg.MediaBaseURL,
+		BuildChatModels:        cfg.BuildChatModels, HideModels: cfg.HideModels,
+		GenerateContentAccounts: cfg.GenerateContentAccounts, SillyTavernAPIKeys: cfg.SillyTavernAPIKeys,
 		Environment:            append([]string{}, cfg.Environment...),
 		Invalid:                invalidConfigDTO(cfg.Invalid),
 	}

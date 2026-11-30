@@ -13,7 +13,7 @@ import (
 
 const (
 	PluginID      = "aistudio2api"
-	PluginVersion = "1.2.15"
+	PluginVersion = "1.2.16"
 	ProviderID    = "aistudio2api"
 )
 
@@ -50,6 +50,9 @@ type PluginConfig struct {
 	DiscoverHiddenModels   *bool         `json:"discover_hidden_models" yaml:"discover_hidden_models"`
 	GoogleSearch           *bool         `json:"google_search" yaml:"google_search"`
 	EnableAssistantModels  *bool         `json:"enable_assistant_models" yaml:"enable_assistant_models"`
+	BuildChatModels        *bool         `json:"build_chat_models" yaml:"build_chat_models"`
+	HideModels             string        `json:"hide_models" yaml:"hide_models"`
+	GenerateContentAccounts string       `json:"generate_content_accounts" yaml:"generate_content_accounts"`
 	ContinuationRewrite    *bool         `json:"continuation_rewrite" yaml:"continuation_rewrite"`
 	ContinuationPrompt     string        `json:"continuation_prompt" yaml:"continuation_prompt"`
 	ReplyTool              *bool         `json:"reply_tool" yaml:"reply_tool"`
@@ -175,6 +178,15 @@ func ParsePluginConfig(raw []byte) (PluginConfig, config.Config, error) {
 			}
 			if pcfg.EnableAssistantModels == nil {
 				pcfg.EnableAssistantModels = opt.EnableAssistantModels
+			}
+			if pcfg.BuildChatModels == nil {
+				pcfg.BuildChatModels = opt.BuildChatModels
+			}
+			if pcfg.HideModels == "" {
+				pcfg.HideModels = opt.HideModels
+			}
+			if pcfg.GenerateContentAccounts == "" {
+				pcfg.GenerateContentAccounts = opt.GenerateContentAccounts
 			}
 			if pcfg.ContinuationRewrite == nil {
 				pcfg.ContinuationRewrite = opt.ContinuationRewrite
@@ -355,7 +367,27 @@ func ParsePluginConfig(raw []byte) (PluginConfig, config.Config, error) {
 	cfg.SearchModelAliases = boolOrDefault(pcfg.SearchModelAliases, true)
 	cfg.DiscoverHiddenModels = boolOrDefault(pcfg.DiscoverHiddenModels, false)
 	cfg.GoogleSearch = boolOrDefault(pcfg.GoogleSearch, false)
-	cfg.EnableAssistantModels = boolOrDefault(pcfg.EnableAssistantModels, false)
+	enableAssistant := false
+	switch {
+	case pcfg.EnableAssistantModels != nil && pcfg.BuildChatModels != nil:
+		enableAssistant = *pcfg.EnableAssistantModels && *pcfg.BuildChatModels
+	case pcfg.EnableAssistantModels != nil:
+		enableAssistant = *pcfg.EnableAssistantModels
+	case pcfg.BuildChatModels != nil:
+		enableAssistant = *pcfg.BuildChatModels
+	}
+	cfg.EnableAssistantModels = enableAssistant
+	cfg.BuildChatModels = enableAssistant
+	hideModels := strings.TrimSpace(pcfg.HideModels)
+	if hideModels == "" {
+		hideModels = strings.TrimSpace(os.Getenv("HIDE_MODELS"))
+	}
+	cfg.HideModels = hideModels
+	generateContentAccounts := strings.TrimSpace(pcfg.GenerateContentAccounts)
+	if generateContentAccounts == "" {
+		generateContentAccounts = strings.TrimSpace(os.Getenv("GENERATE_CONTENT_ACCOUNTS"))
+	}
+	cfg.GenerateContentAccounts = generateContentAccounts
 	cfg.ContinuationRewrite = boolOrDefault(pcfg.ContinuationRewrite, true)
 	if strings.TrimSpace(pcfg.ContinuationPrompt) != "" {
 		cfg.ContinuationPrompt = strings.TrimSpace(pcfg.ContinuationPrompt)

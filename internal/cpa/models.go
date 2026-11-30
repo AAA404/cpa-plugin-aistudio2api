@@ -6,6 +6,7 @@ import (
 
 	"github.com/Mag1cFall/AIStudio2API/internal/aistudio"
 	"github.com/Mag1cFall/AIStudio2API/internal/pluginapi"
+	"github.com/Mag1cFall/AIStudio2API/internal/config"
 )
 
 type rpcAuthModelRequest struct {
@@ -141,7 +142,7 @@ func (p *Plugin) handleModelRoute(raw []byte) (any, error) {
 	}
 
 	if mapped := p.resolveConfiguredModelMapping(model); mapped != "" && !strings.EqualFold(mapped, model) {
-		if !p.isModelExcluded(mapped) && !p.isModelExcluded(model) {
+		if !p.isModelExcluded(mapped) && !p.isModelExcluded(model) && !p.isModelHidden(mapped) {
 			return pluginapi.ModelRouteResponse{
 				Handled:     true,
 				TargetKind:  targetKind,
@@ -310,27 +311,62 @@ func (p *Plugin) assistantModelsEnabled() bool {
 	return boolOrDefault(p.Config().EnableAssistantModels, false)
 }
 
-func filterAssistantModels(models []aistudio.Model, allowAssistant bool) []aistudio.Model {
-	if allowAssistant {
+func (p *Plugin) hiddenModelSet() map[string]bool {
+	p.mu.RLock()
+	raw := p.appCfg.HideModels
+	p.mu.RUnlock()
+	ids := config.ModelList(raw)
+	if len(ids) == 0 {
+		return nil
+	}
+	hidden := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		hidden[strings.ToLower(strings.TrimPrefix(strings.TrimSpace(id), "models/"))] = true
+	}
+	return hidden
+}
+
+func (p *Plugin) isModelHidden(modelID string) bool {
+	hidden := p.hiddenModelSet()
+	if len(hidden) == 0 {
+		return false
+	}
+	clean := strings.TrimPrefix(strings.TrimSpace(StripModelPrefix(modelID, p.Config().ModelPrefix)), "models/")
+	clean = strings.TrimSuffix(clean, "-search")
+	if base, _, err := aistudio.ApplyModelSuffix(clean, aistudio.GenerationConfig{}); err == nil && base != "" {
+		clean = base
+	}
+	return hidden[strings.ToLower(strings.TrimSpace(clean))]
+}
+
+func filterVisibleModels(models []aistudio.Model, allowAssistant bool, hidden map[string]bool) []aistudio.Model {
+	if allowAssistant && len(hidden) == 0 {
 		return models
 	}
 	out := make([]aistudio.Model, 0, len(models))
 	for _, m := range models {
-		if m.Capabilities["assistant_route"] {
+		id := strings.TrimPrefix(strings.TrimSpace(m.ID), "models/")
+		if !allowAssistant && (m.Capabilities["assistant_route"] || aistudio.IsAssistantModelID(id)) {
+			continue
+		}
+		if len(hidden) > 0 && hidden[strings.ToLower(id)] {
 			continue
 		}
 		out = append(out, m)
 	}
 	return out
 }
+
 func (p *Plugin) collectRawCatalogModels(accountID string) []aistudio.Model {
+	allowAssistant := p.assistantModelsEnabled()
+	hidden := p.hiddenModelSet()
 	rt, err := p.Runtime()
 	if err == nil {
 		if accountID != "" {
 			if acc, ok := rt.Pool().AccountByID(accountID); ok && acc != nil && len(acc.Models) > 0 {
-				models := filterAssistantModels(acc.Models, p.assistantModelsEnabled())
+				models := filterVisibleModels(acc.Models, allowAssistant, hidden)
 				if rt.Pool().BuildEnabled() {
-					if cached := filterAssistantModels(rt.CachedModels(), p.assistantModelsEnabled()); len(cached) > 0 {
+					if cached := filterVisibleModels(rt.CachedModels(), allowAssistant, hidden); len(cached) > 0 {
 						models = mergeRawModels(models, cached)
 					}
 				}
@@ -338,13 +374,13 @@ func (p *Plugin) collectRawCatalogModels(accountID string) []aistudio.Model {
 			}
 		}
 		if models, err := rt.Admin.CatalogModels(p.ctx); err == nil && len(models) > 0 {
-			return filterAssistantModels(models, p.assistantModelsEnabled())
+			return filterVisibleModels(models, allowAssistant, hidden)
 		}
-		if cached := filterAssistantModels(rt.CachedModels(), p.assistantModelsEnabled()); len(cached) > 0 {
+		if cached := filterVisibleModels(rt.CachedModels(), allowAssistant, hidden); len(cached) > 0 {
 			return cached
 		}
 	}
-	return defaultFallbackModels()
+	return filterVisibleModels(defaultFallbackModels(), allowAssistant, hidden)
 }
 
 func convertAIStudioModel(m aistudio.Model) pluginapi.ModelInfo {
