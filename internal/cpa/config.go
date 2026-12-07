@@ -66,6 +66,8 @@ type PluginConfig struct {
 	AllowedMCPHosts        string        `json:"allowed_mcp_hosts" yaml:"allowed_mcp_hosts"`
 	AllowedWebhookHosts    string        `json:"allowed_webhook_hosts" yaml:"allowed_webhook_hosts"`
 	Options                *PluginConfig `json:"options,omitempty" yaml:"options,omitempty"`
+
+	FilterIncompatibleThoughtSignatures *bool `json:"filter_incompatible_thought_signatures" yaml:"filter_incompatible_thought_signatures"`
 }
 
 func ParsePluginConfig(raw []byte) (PluginConfig, config.Config, error) {
@@ -154,6 +156,9 @@ func ParsePluginConfig(raw []byte) (PluginConfig, config.Config, error) {
 			}
 			if pcfg.StripThoughtSignatures == nil {
 				pcfg.StripThoughtSignatures = opt.StripThoughtSignatures
+			}
+			if pcfg.FilterIncompatibleThoughtSignatures == nil {
+				pcfg.FilterIncompatibleThoughtSignatures = opt.FilterIncompatibleThoughtSignatures
 			}
 			if pcfg.YouTubeLinks == nil {
 				pcfg.YouTubeLinks = opt.YouTubeLinks
@@ -344,6 +349,7 @@ func ParsePluginConfig(raw []byte) (PluginConfig, config.Config, error) {
 	cfg.NonstreamKeepalive = boolOrDefault(pcfg.NonstreamKeepalive, false)
 	cfg.FakeStream = boolOrDefault(pcfg.FakeStream, false)
 	cfg.StripThoughtSignatures = boolOrDefault(pcfg.StripThoughtSignatures, false)
+	cfg.FilterIncompatibleThoughtSignatures = boolOrDefault(pcfg.FilterIncompatibleThoughtSignatures, false)
 	cfg.YouTubeLinks = boolOrDefault(pcfg.YouTubeLinks, true)
 	hedgeModels := strings.TrimSpace(pcfg.FirstEventHedgeModels)
 	if hedgeModels == "" {

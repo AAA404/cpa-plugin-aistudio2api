@@ -208,6 +208,8 @@ type Config struct {
 	GenerateContentAccounts string
 	// SillyTavernAPIKeys 是 For SillyTavern 各项生效的 API key，逗号分隔，其中没有一个在 PROXY_API_KEY 中时对全部 key 生效
 	SillyTavernAPIKeys string
+
+	FilterIncompatibleThoughtSignatures bool
 }
 
 // workerDefaultKeys 是默认值随 WAA 后端变化的键

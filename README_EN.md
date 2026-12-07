@@ -134,6 +134,7 @@ plugins:
 | `route_unprefixed_models` | `bool` | `true` | Route unprefixed AI Studio models (`gemini-3.8-flash`, `gemini-4-argon`, etc.) while honoring per-account and global `excluded_models` |
 | `sync_auth_files` | `bool` | `true` | Automatically sync/remove 1-to-1 `aistudio2api-<email>.json` files in `~/.cli-proxy-api/` while preserving host-managed fields (`excluded_models`, `model_aliases`, `prefix`, `priority`, `weight`, etc.) |
 | `fake_stream` | `bool` | `false` | Collect full response upstream via non-streaming RPC before streaming events to the client |
+| `filter_incompatible_thought_signatures` | `bool` | `false` | Filter known Devin Gemini / Vertex AI bare-Tink signatures and signatures observed from a different AI Studio model in this process |
 | `model_aliases` | `string` | `""` | Comma-separated model aliases in `alias:target` or `alias=target` format (e.g. `my-argon:gemini-4-argon,my-flash:gemini-3.8-flash-preview`) |
 | `account_order` | `string` | `""` | Priority account order under `fill-first` routing strategy (comma- or space-separated account email IDs) |
 | `max_account_switches` | `int` | `3` | Maximum additional accounts to try per request on quota/transient errors (`0` disables account switching) |
@@ -156,6 +157,20 @@ plugins:
 | `generate_content_accounts` | `string` | `""` | Comma-separated account IDs that keep using `GenerateContent` for models migrated by Google to the Interactions task API |
 
 ---
+
+## Continuing a conversation across models
+
+Set `filter_incompatible_thought_signatures: true` under `plugins.configs.aistudio2api`.
+The plugin uses the resolved upstream model ID. Aliases for the same model
+reuse the original signatures and cached turns. When a request moves to another model,
+messages, tool calls and results are preserved. The wire encoder supplies a compatibility
+placeholder where a tool call requires a signature. The new model rebuilds its reasoning
+from the visible history.
+
+The process remembers up to 8,192 signature digests while the filter is enabled.
+After a restart, this index is rebuilt from new responses. Older signatures with unknown
+origins are passed through. Known bare-Tink signatures do not need an index match.
+If `strip_thought_signatures` is also enabled, it takes precedence.
 
 ## Excluded Models & Model Aliases
 

@@ -24,6 +24,7 @@ type modelTurn struct {
 // modelTurnKey 是请求所用 API key 与到该模型轮为止的对话摘要
 type modelTurnKey struct {
 	apiKey string
+	model  string
 	digest string
 }
 
@@ -45,12 +46,12 @@ func newModelTurnHistory() *modelTurnHistory {
 }
 
 // store 保存接在 tip 所在对话之后生成的模型轮；tip 为模型轮、回复带内联媒体或没有思考、签名与轮次令牌时不保存，达到上限时淘汰最久未用的一条
-func (turns *modelTurnHistory) store(apiKey string, tip turnLink, turn modelTurn) {
+func (turns *modelTurnHistory) store(apiKey, model string, tip turnLink, turn modelTurn) {
 	if tip.model || slices.ContainsFunc(turn.parts, func(part Part) bool { return part.InlineData != nil }) ||
 		turn.turnToken == "" && !slices.ContainsFunc(turn.parts, func(part Part) bool { return part.Thought || part.ThoughtSignature != "" }) {
 		return
 	}
-	key := modelTurnKey{apiKey: apiKey, digest: turnLinkDigest(tip.digest, true, turn.parts)}
+	key := modelTurnKey{apiKey: apiKey, model: model, digest: turnLinkDigest(tip.digest, true, turn.parts)}
 	turns.mu.Lock()
 	defer turns.mu.Unlock()
 	if element, exists := turns.entries[key]; exists {
@@ -67,7 +68,7 @@ func (turns *modelTurnHistory) store(apiKey string, tip turnLink, turn modelTurn
 }
 
 // restore 把对话中本进程生成过的模型轮换成生成时的 Part 并刷新其最近使用顺序，函数调用沿用客户端回传的 ID，返回改写后的对话、最后一个模型轮的轮次令牌与对话最后一组轮次的累积摘要
-func (turns *modelTurnHistory) restore(apiKey string, contents []Content) ([]Content, string, turnLink) {
+func (turns *modelTurnHistory) restore(apiKey, model string, contents []Content) ([]Content, string, turnLink) {
 	links := turnLinks(contents)
 	turns.mu.Lock()
 	defer turns.mu.Unlock()
@@ -77,7 +78,7 @@ func (turns *modelTurnHistory) restore(apiKey string, contents []Content) ([]Con
 	var tip turnLink
 	for _, link := range links {
 		if link.model {
-			if element, found := turns.entries[modelTurnKey{apiKey: apiKey, digest: link.digest}]; found {
+			if element, found := turns.entries[modelTurnKey{apiKey: apiKey, model: model, digest: link.digest}]; found {
 				turns.order.MoveToFront(element)
 				turn := element.Value.(modelTurnEntry).turn
 				restored = append(restored, Content{Role: RoleAssistant, Parts: withCallIDs(turn.parts, contents[start:link.end])})

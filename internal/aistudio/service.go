@@ -27,6 +27,8 @@ type RequestOptions struct {
 	StripThoughtSignatures bool
 	ContinuationRewrite    bool
 	ContinuationPrompt     string
+
+	FilterIncompatibleThoughtSignatures bool
 }
 
 // PooledService 在账户租约内调用协议客户端
@@ -951,6 +953,7 @@ func (s *PooledService) Generate(ctx context.Context, request GenerateRequest) (
 		request.MaxRegenerations = s.MaxRegenerations
 	}
 	request.restoreModelTurns = !opts.StripThoughtSignatures
+	request.filterIncompatibleThoughtSignatures = opts.FilterIncompatibleThoughtSignatures && !opts.StripThoughtSignatures
 	resourceID, err := s.pool.ResourceIDForContents(ctx, request.Contents)
 	if err != nil {
 		return nil, err

@@ -804,6 +804,9 @@ func (c *Client) Generate(ctx context.Context, request GenerateRequest) (<-chan 
 		entry.defaults.InteractionAgent, entry.defaults.InteractionModel = route.IsAgent(), route.IsModel()
 	}
 	apiKey, _ := ctx.Value(apiKeyContextKey{}).(string)
+	if request.filterIncompatibleThoughtSignatures {
+		request.turnModel = entry.model.ID
+	}
 	assistant := entry.model.Capabilities["assistant_route"]
 	if chineseRewriteEligible(request, entry) {
 		request, err = applyChineseRewrite(request)
@@ -818,10 +821,18 @@ func (c *Client) Generate(ctx context.Context, request GenerateRequest) (<-chan 
 	if restoring && c.turns != nil {
 		if !route.IsInteraction() {
 			var tip turnLink
-			request.Contents, request.turnToken, tip = c.turns.restore(apiKey, request.Contents)
+			request.Contents, request.turnToken, tip = c.turns.restore(apiKey, request.turnModel, request.Contents)
 			request.turnChain = turnChain{contents: request.Contents, tip: tip}
 		} else {
 			request.turnChain = turnChain{contents: request.Contents, tip: turnChain{}.tipOf(request.Contents)}
+		}
+	}
+	if request.filterIncompatibleThoughtSignatures {
+		if contents, changed := c.signatureModels.filter(request.turnModel, request.Contents); changed {
+			request.Contents = contents
+			// 不复用按过滤前历史生成的轮次令牌。
+			request.turnToken = ""
+			request.turnChain = turnChain{contents: contents, tip: request.turnChain.tipOf(contents)}
 		}
 	}
 	if err := validateVideoParts(request.Contents); err != nil {
@@ -939,6 +950,9 @@ func (c *Client) Generate(ctx context.Context, request GenerateRequest) (<-chan 
 		send := func(event Event) error {
 			providerModel = cmp.Or(event.ProviderModel, providerModel)
 			event.ProviderModel = providerModel
+			if request.filterIncompatibleThoughtSignatures {
+				c.signatureModels.observe(request.turnModel, event.Part)
+			}
 			if !contractState.push(event, writeEvent) {
 				return ctx.Err()
 			}
@@ -1191,7 +1205,7 @@ func (c *Client) Generate(ctx context.Context, request GenerateRequest) (<-chan 
 			_ = send(*finish)
 		}
 		if restoring && trailing == nil && !(contract != nil && contract.replyTool && calledReplyTool(output)) {
-			c.turns.store(apiKey, request.turnChain.tip, turn)
+			c.turns.store(apiKey, request.turnModel, request.turnChain.tip, turn)
 		}
 	}()
 	return events, nil

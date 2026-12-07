@@ -134,6 +134,7 @@ plugins:
 | `route_unprefixed_models` | `bool` | `true` | 是否直接路由无前缀 AI Studio 模型（如 `gemini-3.8-flash`、`gemini-4-argon`）；自动遵守单账号与全局 `excluded_models` |
 | `sync_auth_files` | `bool` | `true` | 导入/删除账号时自动在 `~/.cli-proxy-api/` 下 1 对 1 同步/清理 `aistudio2api-<email>.json`（完整保留宿主写入的 `excluded_models`、`model_aliases`、`prefix`、`priority`、`weight` 等字段） |
 | `fake_stream` | `bool` | `false` | 伪流式开关：开启后向上游使用非流式完整收集响应后再向客户端流式下发事件 |
+| `filter_incompatible_thought_signatures` | `bool` | `false` | 为生成请求过滤已知的 Devin Gemini / Vertex AI bare-Tink 签名，以及本进程识别为由其他 AI Studio 模型生成的签名 |
 | `model_aliases` | `string` | `""` | 插件级模型别名映射，逗号分隔 `别名:原模型ID` 或 `别名=原模型ID`（如 `my-argon:gemini-4-argon,my-flash:gemini-3.8-flash-preview`） |
 | `account_order` | `string` | `""` | `fill-first` 策略下优先使用的账户顺序（逗号或空格分隔的账户邮箱 ID） |
 | `max_account_switches` | `int` | `3` | 单次请求因额度或临时故障最多切换的额外账户数（`0` 表示不切换账户） |
@@ -156,6 +157,17 @@ plugins:
 | `generate_content_accounts` | `string` | `""` | 被 Google 迁移到任务接口（Interactions）的模型仍沿用旧 `GenerateContent` 发送方式的账户 ID（逗号分隔） |
 
 ---
+
+## 跨模型续接
+
+在 `plugins.configs.aistudio2api` 中设置 `filter_incompatible_thought_signatures: true`。
+插件按实际解析出的模型 ID 比较签名来源。同一模型通过不同别名调用时保留原签名及模型轮缓存。
+切换到其他模型时，保留对话、工具调用和工具结果，编码器为需要签名的工具调用提供兼容占位值。
+这会让新模型根据可见历史重新推理。
+
+签名来源索引只在功能开启时写入，最多保留 8,192 个签名摘要，重启后重新积累。
+无法识别来源的旧签名仍按原方式发送。匹配到已知格式的 bare-Tink 签名无需该索引即可过滤。
+如果同时开启 `strip_thought_signatures`，沿用全量清除行为。
 
 ## 模型排除与模型别名配置
 

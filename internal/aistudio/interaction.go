@@ -859,6 +859,9 @@ func (c *Client) interactionEvents(ctx context.Context, request GenerateRequest,
 				ready <- nil
 			}
 			event.ProviderModel = entry.model.ID
+			if request.filterIncompatibleThoughtSignatures {
+				c.signatureModels.observe(request.turnModel, event.Part)
+			}
 			if event.Kind == EventFinish && task != nil && task.agent {
 				event.InteractionID, event.AccountID = task.id, task.account
 			}
@@ -956,7 +959,7 @@ func (c *Client) interactionEvents(ctx context.Context, request GenerateRequest,
 			err = closeErr
 		}
 		if err == nil && finished && restoring && c.turns != nil {
-			c.turns.store(apiKey, request.turnChain.tip, turn)
+			c.turns.store(apiKey, request.turnModel, request.turnChain.tip, turn)
 		}
 		if err == nil || ctx.Err() != nil {
 			if !committed {

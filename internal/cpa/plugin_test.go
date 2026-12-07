@@ -1257,6 +1257,20 @@ func TestAuthRequiredParseSkipsStaleCookiesAndRecoversOnNewCookies(t *testing.T)
 	}
 }
 
+func TestFilterIncompatibleThoughtSignaturesConfig(t *testing.T) {
+	for configYAML, want := range map[string]bool{
+		"": false,
+		"filter_incompatible_thought_signatures: true":                                                            true,
+		"options:\n  filter_incompatible_thought_signatures: true":                                                true,
+		"filter_incompatible_thought_signatures: false\noptions:\n  filter_incompatible_thought_signatures: true": false,
+	} {
+		_, cfg, err := cpa.ParsePluginConfig([]byte(configYAML))
+		if err != nil || cfg.FilterIncompatibleThoughtSignatures != want {
+			t.Errorf("ParsePluginConfig(%q) = %v, %v; want %v", configYAML, cfg.FilterIncompatibleThoughtSignatures, err, want)
+		}
+	}
+}
+
 func TestManagementAccountStateRestoreAndAuthSync(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Setenv("HOME", tmpDir)

@@ -329,6 +329,7 @@ func (service *trackedService) ApplyHotConfig(cfg config.Config) {
 			YouTubeLinks:           cfg.YouTubeLinks,
 			DiscoverHiddenModels:   cfg.DiscoverHiddenModels,
 			StripThoughtSignatures: cfg.StripThoughtSignatures,
+			FilterIncompatibleThoughtSignatures: cfg.FilterIncompatibleThoughtSignatures,
 			ContinuationRewrite:    cfg.ContinuationRewrite,
 			ContinuationPrompt:     cfg.ContinuationPrompt,
 		})

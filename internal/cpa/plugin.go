@@ -353,6 +353,12 @@ func (p *Plugin) registrationPayload() rpcRegistration {
 					Description: "伪流式响应：在上游生成完整响应后，再以流式事件分块推送给客户端",
 				},
 				{
+					Name:        "filter_incompatible_thought_signatures",
+					Type:        pluginapi.ConfigFieldTypeBoolean,
+					Default:     false,
+					Description: "过滤 Devin / Vertex AI 签名及已识别的其他 AI Studio 模型签名，保留同模型的签名",
+				},
+				{
 					Name:        "model_aliases",
 					Type:        pluginapi.ConfigFieldTypeString,
 					Default:     "",

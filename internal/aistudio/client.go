@@ -91,6 +91,7 @@ type Client struct {
 	termsAccepted   map[string]struct{}
 	disclaimers     map[string]struct{}
 	turns           *modelTurnHistory
+	signatureModels thoughtSignatureModels
 	assistants      *assistantAppletCache
 	frontendMu      sync.Mutex
 	// frontend 是按地址解析过的官网前端主程序推荐模型

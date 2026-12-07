@@ -466,6 +466,10 @@ type GenerateRequest struct {
 	continuationProof string
 	// restoreModelTurns 表示 Playground 请求按本进程保存的生成结果补回历史模型轮
 	restoreModelTurns bool
+	// filterIncompatibleThoughtSignatures 启用目标模型相关的签名过滤。
+	filterIncompatibleThoughtSignatures bool
+	// turnModel 只在过滤开启时限制模型轮缓存的读写范围。
+	turnModel string
 	// turnToken 为历史中最后一个模型轮的轮次令牌
 	turnToken string
 	// turnChain 为恢复历史后的对话与其末尾一组轮次的累积摘要
