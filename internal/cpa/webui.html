@@ -589,6 +589,19 @@
     </div>
   </div>
 
+  <section class="glass-card" aria-labelledby="pluginSettingsTitle">
+    <div class="section-header">
+      <h2 class="section-title" id="pluginSettingsTitle">插件设置</h2>
+    </div>
+    <div class="row">
+      <input id="filterThoughtSignatures" type="checkbox" role="switch" disabled
+        aria-describedby="filterThoughtSignaturesHelp filterThoughtSignaturesStatus" />
+      <label for="filterThoughtSignatures">过滤不兼容的思考签名</label>
+    </div>
+    <p id="filterThoughtSignaturesHelp" class="method-desc">切换模型时过滤已识别的不兼容签名，同一模型的原生签名仍可续接。</p>
+    <div id="filterThoughtSignaturesStatus" role="status"></div>
+  </section>
+
   <!-- 添加 / 登录 Google AI Studio 账户（左右双栏毛玻璃卡片） -->
   <div class="glass-card">
     <div class="section-header">
@@ -748,6 +761,14 @@ const translations = {
   '导入 Cookie / StorageState 账户': 'Import Cookie / StorageState account',
   '预览 Cookie 内账号': 'Preview accounts in Cookie',
   '冷却中账户一览': 'Cooldown overview',
+  '插件设置': 'Plugin settings',
+  '过滤不兼容的思考签名': 'Filter incompatible thought signatures',
+  '切换模型时过滤已识别的不兼容签名，同一模型的原生签名仍可续接。': 'Filter known incompatible signatures when switching models and preserve native signatures for the same model.',
+  '正在保存签名设置…': 'Saving signature settings…',
+  '签名设置已生效': 'Signature settings applied',
+  '签名设置已保存，等待生效': 'Signature settings saved. Waiting for them to take effect.',
+  '无法保存签名设置: ': 'Failed to save signature settings: ',
+  '当前配置已开启全量清除签名，此开关在关闭全量清除后生效。': 'The current configuration strips all signatures. Turn off full stripping to use this filter.',
   '冷却中 / 需重登账户': 'Cooling down / sign-in required',
   '冷却结束时间 / 状态摘要': 'Cooldown end / status',
   '单账户代理 (支持随时修改)': 'Account proxy (editable)',
@@ -947,6 +968,9 @@ let latestCooldowns = [];
 let editingProxyAccountId = null;
 let editingProxyDraft = '';
 let toastTimer = null;
+const thoughtSignatureSwitch = document.getElementById('filterThoughtSignatures');
+const thoughtSignatureStatus = document.getElementById('filterThoughtSignaturesStatus');
+let savingThoughtSignatureFilter = false;
 
 function updateKeyBadge() {
   const badge = document.getElementById('keyStatusBadge');
@@ -1019,6 +1043,8 @@ function saveKeyAndReload() {
     showToast(t('已清除当前会话保存的管理密钥'), false);
   }
   updateKeyBadge();
+  thoughtSignatureSwitch.disabled = true;
+  thoughtSignatureStatus.textContent = '';
   loadStatus();
   loadLogs();
 }
@@ -1073,6 +1099,7 @@ async function apiCall(path, method = 'GET', body = null) {
 
 async function loadStatus() {
   if (!getKey()) {
+    thoughtSignatureSwitch.disabled = true;
     const badge = document.getElementById('stateBadge');
     if (badge) {
       badge.innerHTML = '<span class="status-dot"></span>' + escapeHtml(t('待填入密钥'));
@@ -1086,6 +1113,7 @@ async function loadStatus() {
   }
   try {
     const data = await apiCall('/v0/management/aistudio2api/status');
+    if (!savingThoughtSignatureFilter) updateThoughtSignatureSwitch(data);
     const st = data.status || {};
     const counts = st.accounts || {};
     const state = (st.state || 'STOPPED').toUpperCase();
@@ -1154,9 +1182,46 @@ async function loadStatus() {
     renderAccounts(latestAccounts, latestCooldowns);
     renderCooldownOverview(latestCooldowns);
   } catch (e) {
+    thoughtSignatureSwitch.disabled = true;
     showToast(t('读取状态失败: ') + e.message, true);
   }
 }
+
+function updateThoughtSignatureSwitch(data) {
+  const enabled = data.filter_incompatible_thought_signatures;
+  thoughtSignatureSwitch.disabled = typeof enabled !== 'boolean';
+  thoughtSignatureSwitch.checked = enabled === true;
+  thoughtSignatureStatus.textContent = data.strip_thought_signatures
+    ? t('当前配置已开启全量清除签名，此开关在关闭全量清除后生效。') : '';
+}
+
+thoughtSignatureSwitch.addEventListener('change', async () => {
+  const desired = thoughtSignatureSwitch.checked;
+  savingThoughtSignatureFilter = true;
+  thoughtSignatureSwitch.disabled = true;
+  thoughtSignatureStatus.textContent = t('正在保存签名设置…');
+  try {
+    await apiCall('/v0/management/plugins/aistudio2api/config', 'PATCH', {
+      filter_incompatible_thought_signatures: desired
+    });
+    for (const wait of [0, 250, 750, 1500, 2500]) {
+      if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+      const data = await apiCall('/v0/management/aistudio2api/status');
+      if (data.filter_incompatible_thought_signatures === desired) {
+        updateThoughtSignatureSwitch(data);
+        showToast(t('签名设置已生效'), false);
+        return;
+      }
+    }
+    thoughtSignatureStatus.textContent = t('签名设置已保存，等待生效');
+  } catch (e) {
+    thoughtSignatureSwitch.checked = !desired;
+    thoughtSignatureStatus.textContent = t('无法保存签名设置: ') + e.message;
+  } finally {
+    savingThoughtSignatureFilter = false;
+    thoughtSignatureSwitch.disabled = !getKey() || lastRejectedKey !== null;
+  }
+});
 
 function deduplicateCooldowns(rawList) {
   const map = new Map();

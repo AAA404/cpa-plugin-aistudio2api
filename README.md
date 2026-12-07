@@ -161,6 +161,7 @@ plugins:
 ## 跨模型续接
 
 在 `plugins.configs.aistudio2api` 中设置 `filter_incompatible_thought_signatures: true`。
+也可以在 AI Studio 插件控制台的「插件设置」中切换「过滤不兼容的思考签名」。开关会保存到 CPA 配置并自动重载。
 插件按实际解析出的模型 ID 比较签名来源。同一模型通过不同别名调用时保留原签名及模型轮缓存。
 切换到其他模型时，保留对话、工具调用和工具结果，编码器为需要签名的工具调用提供兼容占位值。
 这会让新模型根据可见历史重新推理。

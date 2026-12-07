@@ -594,18 +594,23 @@ func (p *Plugin) buildStatusManagementResponse(rt *app.PluginRuntime) pluginapi.
 	activeReqs, _ := rt.Admin.Requests(p.ctx)
 	models, _ := rt.Admin.CatalogModels(p.ctx)
 	chromeBin, _ := aistudio.FindLocalChromeBinary()
+	p.mu.RLock()
+	appConfig, pluginConfig := p.appCfg, p.pluginCfg
+	p.mu.RUnlock()
 	return jsonManagementResponse(http.StatusOK, map[string]any{
 		"status":           status,
 		"accounts":         accounts,
 		"cooldowns":        cooldowns,
 		"active_requests":  activeReqs,
 		"models_count":     len(models),
-		"waa_backend":      p.appCfg.WAABackend,
-		"data_dir":         p.pluginCfg.DataDir,
-		"accounts_dir":     p.appCfg.AuthStates,
+		"waa_backend":      appConfig.WAABackend,
+		"data_dir":         pluginConfig.DataDir,
+		"accounts_dir":     appConfig.AuthStates,
 		"chrome_available": chromeBin != "",
 		"chrome_binary":    chromeBin,
-		"enable_assistant_models": p.appCfg.EnableAssistantModels,
+		"enable_assistant_models": appConfig.EnableAssistantModels,
+		"filter_incompatible_thought_signatures": appConfig.FilterIncompatibleThoughtSignatures,
+		"strip_thought_signatures": appConfig.StripThoughtSignatures,
 	})
 }
 

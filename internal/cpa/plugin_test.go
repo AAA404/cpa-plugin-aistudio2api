@@ -201,6 +201,11 @@ func TestPluginLifecycleAndCapabilities(t *testing.T) {
 	if uiResp.StatusCode != http.StatusOK || !strings.Contains(string(uiResp.Body), "启动本机 Chrome 无痕登录") {
 		t.Fatalf("unexpected UI response: status=%d len=%d", uiResp.StatusCode, len(uiResp.Body))
 	}
+	for _, text := range []string{`id="filterThoughtSignatures" type="checkbox" role="switch"`, "/v0/management/plugins/aistudio2api/config"} {
+		if !strings.Contains(string(uiResp.Body), text) {
+			t.Fatalf("expected %q in plugin settings page", text)
+		}
+	}
 	if strings.Contains(string(uiResp.Body), "autologin") || strings.Contains(string(uiResp.Body), "URLSearchParams(window.location.search)") {
 		t.Fatalf("resource UI page must not auto-trigger actions or read credentials from URL query parameters")
 	}
@@ -227,7 +232,8 @@ func TestPluginLifecycleAndCapabilities(t *testing.T) {
 		t.Fatalf("management.handle status failed: %v", err)
 	}
 	statusResp := statusRes.(pluginapi.ManagementResponse)
-	if statusResp.StatusCode != http.StatusOK || !strings.Contains(string(statusResp.Body), `"waa_backend":"spidermonkey"`) || !strings.Contains(string(statusResp.Body), `"chrome_available"`) {
+	if statusResp.StatusCode != http.StatusOK || !strings.Contains(string(statusResp.Body), `"waa_backend":"spidermonkey"`) || !strings.Contains(string(statusResp.Body), `"chrome_available"`) ||
+		!strings.Contains(string(statusResp.Body), `"filter_incompatible_thought_signatures":false`) {
 		t.Fatalf("unexpected status response: %s", string(statusResp.Body))
 	}
 

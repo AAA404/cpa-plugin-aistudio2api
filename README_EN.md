@@ -161,6 +161,8 @@ plugins:
 ## Continuing a conversation across models
 
 Set `filter_incompatible_thought_signatures: true` under `plugins.configs.aistudio2api`.
+You can also use the **Filter incompatible thought signatures** switch under **Plugin settings**
+in the AI Studio plugin console. CPA saves the setting and reloads it automatically.
 The plugin uses the resolved upstream model ID. Aliases for the same model
 reuse the original signatures and cached turns. When a request moves to another model,
 messages, tool calls and results are preserved. The wire encoder supplies a compatibility
